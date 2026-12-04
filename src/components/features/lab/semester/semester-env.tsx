@@ -11,6 +11,7 @@ import { CompactThreshold } from "@/components/ui/v2/compact-threshold";
 import { SemesterSubject } from "@/domain/types";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SubjectCard } from "./subject-card";
+import { formatAttendanceUpdatedThrough } from "@/services/sync/attendance-date";
 import Link from "next/link";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -138,6 +139,15 @@ export function SemesterEnv() {
               style={{ fontFamily: "var(--font-data)" }}>
               {student?.semester || "CURRENT SEMESTER"} - {overview.total} SUBJECTS
             </p>
+            {(syncMeta.attendanceUpdatedThrough || syncMeta.status === "synced" || syncMeta.status === "error" || syncMeta.status === "needs-reconnect") && (
+              <p
+                data-testid="attendance-updated-through"
+                className="text-micro font-bold tracking-[0.14em] uppercase text-ink-secondary mt-1.5"
+                style={{ fontFamily: "var(--font-data)" }}
+              >
+                {formatAttendanceUpdatedThrough(syncMeta.attendanceUpdatedThrough)}
+              </p>
+            )}
             <div className="mt-6 flex items-center gap-4">
               <Link href="/semester/dataset" className="inline-flex items-center gap-2 text-micro font-bold tracking-[0.14em] uppercase text-blue hover:text-blue-hover transition-colors">
                 <span>Manage Dataset</span>

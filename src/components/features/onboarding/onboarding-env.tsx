@@ -94,7 +94,8 @@ export function OnboardingEnv() {
         record.delivered,
         today,            // lastUpdated = local write time
         "Chalkpad",
-        record.payload.dataAsOf || today  // dataAsOf = source freshness
+        record.payload.dataAsOf || today, // dataAsOf = source freshness
+        record.payload.lastTeachingDay
       );
     });
 

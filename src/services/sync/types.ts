@@ -9,6 +9,7 @@ export interface ChalkpadBridgePayload {
   ml: number;
   percentage: number;
   dataAsOf: string;
+  lastTeachingDay?: string | null;
   source: "Chalkpad";
 }
 
@@ -30,6 +31,7 @@ export interface SyncMeta {
   lastSyncedAt: string | null;
   source: "Chalkpad" | "OCR" | "Manual" | null;
   dataAsOf: string | null;
+  attendanceUpdatedThrough?: string | null;
   status: "idle" | "syncing" | "synced" | "error" | "stale" | "needs-reconnect";
   error: string | null;
   updatedSubjectIds: string[];

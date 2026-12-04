@@ -2,16 +2,19 @@
 
 import { useState, useMemo } from "react";
 import { SemesterSubject } from "@/domain/types";
-import { computeAttendanceReading, simulateAttendanceProjection } from "@/domain/attendance";
+import { computeAttendanceReading, simulateAttendanceProjection, computeRecoveryForecast, computeScheduleScenario } from "@/domain/attendance";
 import { SemanticStatus, getStatusColor } from "@/components/ui/v2/semantic-status";
 import { CompactThreshold } from "@/components/ui/v2/compact-threshold";
 import Link from "next/link";
 import { useStore } from "@/store";
 import { format, parseISO } from "date-fns";
+import { formatDateShortUtc } from "@/domain/planned-teaching-day";
 
 export function SubjectCard({ subject }: { subject: SemesterSubject }) {
-  const { student, events, records } = useStore();
+  const { student, events, records, setPlannedLastTeachingDay } = useStore();
   const [showLeaves, setShowLeaves] = useState(false);
+  const [isEditingPlannedDate, setIsEditingPlannedDate] = useState(false);
+  const [draftPlannedDate, setDraftPlannedDate] = useState<string>("");
   
   const subjectRecords = useMemo(() => {
     return records.filter(r => r.subjectId === subject.id && r.status === "dl").sort((a,b) => b.date.localeCompare(a.date));
@@ -22,8 +25,18 @@ export function SubjectCard({ subject }: { subject: SemesterSubject }) {
   const [simAttended, setSimAttended] = useState<number>(0);
   const [simSkipped, setSimSkipped] = useState<number>(0);
   const [customCount, setCustomCount] = useState<string>("");
+  const [scenarioAttend, setScenarioAttend] = useState<string>("");
 
   const reading = computeAttendanceReading(subject.snapshot, subject.remainingClasses || 0);
+  const recoveryForecast = computeRecoveryForecast(
+    subject.snapshot,
+    subject.remainingClasses,
+    Boolean(subject.isCompleted)
+  );
+  const scheduleScenario =
+    scenarioAttend !== "" && recoveryForecast && recoveryForecast.scheduledRemaining !== null && !recoveryForecast.isCompleted
+      ? computeScheduleScenario(subject.snapshot, recoveryForecast.scheduledRemaining, Number(scenarioAttend) || 0)
+      : null;
 
   const simulation = useMemo(() => {
     return simulateAttendanceProjection(
@@ -108,6 +121,64 @@ export function SubjectCard({ subject }: { subject: SemesterSubject }) {
                     </>
                   )}
               </span>
+              <span
+                data-testid="subject-last-teaching-day"
+                className="text-micro font-bold tracking-[0.12em] uppercase text-ink-secondary mt-1.5"
+                style={{ fontFamily: "var(--font-data)" }}
+              >
+                Attendance updated through: {formatDateShortUtc(subject.lastTeachingDay, "Unavailable")}
+              </span>
+              <div
+                data-testid="subject-planned-teaching-day"
+                className="flex flex-wrap items-center justify-end gap-2 mt-1.5"
+                style={{ fontFamily: "var(--font-data)" }}
+              >
+                {!isEditingPlannedDate ? (
+                  <>
+                    <span className="text-micro font-bold tracking-[0.12em] uppercase text-ink-secondary">
+                      Planned last teaching day: {formatDateShortUtc(subject.plannedLastTeachingDay, "Not set")}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftPlannedDate(subject.plannedLastTeachingDay ?? "");
+                        setIsEditingPlannedDate(true);
+                      }}
+                      aria-label={`Edit planned last teaching day for ${subject.name}`}
+                      className="text-[10px] font-bold tracking-[0.14em] uppercase border border-line px-2 py-0.5 text-ink-secondary hover:text-ink-v2 hover:border-ink-v2 transition-colors"
+                    >
+                      EDIT
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    <input
+                      type="date"
+                      value={draftPlannedDate}
+                      onChange={(e) => setDraftPlannedDate(e.target.value)}
+                      aria-label={`Planned last teaching day input for ${subject.name}`}
+                      className="bg-paper border border-line px-2 py-1 text-micro font-bold text-ink-v2 focus:outline-none focus:border-ink-secondary min-h-[32px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlannedLastTeachingDay(subject.id, draftPlannedDate.trim() || null);
+                        setIsEditingPlannedDate(false);
+                      }}
+                      className="text-[10px] font-bold tracking-[0.14em] uppercase bg-ink-v2 text-paper px-2.5 py-1 min-h-[32px] hover:opacity-90 transition-opacity"
+                    >
+                      SAVE
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingPlannedDate(false)}
+                      className="text-[10px] font-bold tracking-[0.14em] uppercase border border-line px-2 py-1 min-h-[32px] text-ink-tertiary hover:text-ink-v2 transition-colors"
+                    >
+                      CANCEL
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
           <div className="w-full">
@@ -301,6 +372,148 @@ export function SubjectCard({ subject }: { subject: SemesterSubject }) {
           )}
         </div>
       </div>
+
+      {/* Schedule-Aware Recovery Forecast */}
+      {recoveryForecast && (
+        <div
+          data-testid="recovery-forecast"
+          className="bg-surface-v2/20 border-b border-line p-4 sm:px-6 sm:py-4 flex flex-col gap-3"
+          style={{ fontFamily: "var(--font-data)" }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-micro font-bold tracking-[0.18em] uppercase text-ink-tertiary">
+              RECOVERY FORECAST
+            </span>
+            <span
+              data-testid="forecast-considered-date"
+              className="text-micro font-bold tracking-[0.12em] uppercase text-ink-secondary"
+            >
+              Last teaching day considered: {formatDateShortUtc(subject.plannedLastTeachingDay, "Not set")}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="flex flex-col">
+              <span className="text-[10px] font-bold tracking-[0.12em] uppercase text-ink-tertiary">CURRENT</span>
+              <span data-testid="forecast-current" className="text-body-strong font-bold tabular-nums text-ink-v2">
+                {recoveryForecast.currentAttended}/{recoveryForecast.currentHeld} · {recoveryForecast.currentPercentage.toFixed(1)}%
+              </span>
+            </div>
+            <div className="flex flex-col">
+              <span className="text-[10px] font-bold tracking-[0.12em] uppercase text-ink-tertiary">SCHEDULED REMAINING</span>
+              <span data-testid="forecast-remaining" className="text-body-strong font-bold tabular-nums text-ink-v2">
+                {recoveryForecast.scheduledRemaining !== null ? recoveryForecast.scheduledRemaining : "Unavailable"}
+              </span>
+            </div>
+            <div className="flex flex-col">
+              <span className="text-[10px] font-bold tracking-[0.12em] uppercase text-ink-tertiary">PROJECTED (ATTEND ALL)</span>
+              <span data-testid="forecast-projected" className="text-body-strong font-bold tabular-nums text-ink-v2">
+                {recoveryForecast.projectedPercentage !== null ? `${recoveryForecast.projectedPercentage.toFixed(2)}%` : "Unavailable"}
+              </span>
+            </div>
+            <div className="flex flex-col">
+              <span className="text-[10px] font-bold tracking-[0.12em] uppercase text-ink-tertiary">MIN. TO ATTEND</span>
+              <span data-testid="forecast-min-attend" className="text-body-strong font-bold tabular-nums text-ink-v2">
+                {recoveryForecast.minScheduledToAttend !== null ? recoveryForecast.minScheduledToAttend : "—"}
+              </span>
+            </div>
+          </div>
+
+          <p
+            data-testid="forecast-status"
+            className={`text-micro font-bold tracking-[0.1em] uppercase ${
+              recoveryForecast.status === "met" || recoveryForecast.status === "scheduled"
+                ? "text-safe"
+                : recoveryForecast.status === "unavailable" || recoveryForecast.status === "completed"
+                  ? "text-ink-secondary"
+                  : "text-danger"
+            }`}
+          >
+            {recoveryForecast.status === "completed" &&
+              `Subject completed — no future classes forecast. ${
+                recoveryForecast.isTargetAlreadyMet
+                  ? `${recoveryForecast.targetThreshold}% met.`
+                  : `${recoveryForecast.targetThreshold}% not met.`
+              }`}
+            {recoveryForecast.status === "unavailable" &&
+              (!subject.plannedLastTeachingDay
+                ? "Active subject — set a planned last teaching day to forecast scheduled recovery."
+                : "Forecast unavailable: no timetable entries stored for this subject.")}
+            {recoveryForecast.status === "met" &&
+              `${recoveryForecast.targetThreshold}% is met and stays met even if you skip every remaining scheduled class.`}
+            {recoveryForecast.status === "scheduled" &&
+              `${recoveryForecast.targetThreshold}% is reachable through scheduled classes: attend at least ${recoveryForecast.minScheduledToAttend} of ${recoveryForecast.scheduledRemaining}.`}
+            {recoveryForecast.status === "additional" &&
+              `${recoveryForecast.targetThreshold}% cannot be reached through scheduled classes alone. Additional classes required beyond ${formatDateShortUtc(subject.plannedLastTeachingDay)}: ${recoveryForecast.additionalClassesBeyondSchedule}.`}
+            {recoveryForecast.status === "impossible" &&
+              `${recoveryForecast.targetThreshold}% is mathematically unreachable under current assumptions.`}
+          </p>
+
+          {recoveryForecast.status !== "completed" && recoveryForecast.status !== "unavailable" && (
+            <>
+              <span className="text-meta text-ink-tertiary">
+                Projection assumes you attend every remaining scheduled class.
+              </span>
+
+              {/* Hypothetical scenario: attend X of the remaining scheduled classes */}
+              <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                <span className="text-[10px] font-bold tracking-[0.12em] uppercase text-ink-tertiary">WHAT IF I ATTEND</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={recoveryForecast.scheduledRemaining ?? 0}
+                  step={1}
+                  inputMode="numeric"
+                  value={scenarioAttend}
+                  onChange={(e) => setScenarioAttend(e.target.value)}
+                  aria-label="Scheduled classes you would attend"
+                  className="w-16 min-h-[36px] bg-paper border border-line px-2 text-meta font-bold tabular-nums text-ink-v2 focus:outline-none focus:border-ink-secondary"
+                />
+                <span className="text-[10px] font-bold tracking-[0.12em] uppercase text-ink-tertiary">
+                  OF {recoveryForecast.scheduledRemaining}
+                </span>
+                {[
+                  { label: "ALL", value: recoveryForecast.scheduledRemaining ?? 0 },
+                  { label: "ALL BUT 1", value: Math.max(0, (recoveryForecast.scheduledRemaining ?? 0) - 1) },
+                  { label: "ALL BUT 2", value: Math.max(0, (recoveryForecast.scheduledRemaining ?? 0) - 2) },
+                  ...(recoveryForecast.minScheduledToAttend !== null
+                    ? [{ label: "MINIMUM", value: recoveryForecast.minScheduledToAttend }]
+                    : []),
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setScenarioAttend(String(preset.value))}
+                    className="px-2.5 py-1.5 min-h-[36px] border border-line bg-paper text-[10px] font-bold tracking-[0.12em] uppercase text-ink-secondary hover:border-ink-v2 hover:text-ink-v2 transition-colors"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                {scenarioAttend !== "" && (
+                  <button
+                    type="button"
+                    onClick={() => setScenarioAttend("")}
+                    className="px-2.5 py-1.5 min-h-[36px] text-[10px] font-bold tracking-[0.12em] uppercase text-ink-tertiary hover:text-ink-v2"
+                  >
+                    RESET
+                  </button>
+                )}
+              </div>
+              {scheduleScenario && (
+                <p data-testid="forecast-scenario" className="text-micro font-bold tracking-[0.1em] uppercase text-ink-secondary">
+                  Hypothetical: {scheduleScenario.attended}/{scheduleScenario.held} = {scheduleScenario.percentage.toFixed(2)}% —{" "}
+                  {scheduleScenario.meetsTarget
+                    ? `meets ${recoveryForecast.targetThreshold}%`
+                    : scheduleScenario.furtherNeeded === null
+                      ? `cannot reach ${recoveryForecast.targetThreshold}%`
+                      : `${scheduleScenario.furtherNeeded} more ${scheduleScenario.furtherNeeded === 1 ? "class" : "classes"} needed beyond ${formatDateShortUtc(subject.plannedLastTeachingDay)}`}
+                  . Local only; Chalkpad data is unchanged.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {/* Best / Worst Case Outcomes */}
       <div className="bg-paper flex flex-col sm:flex-row divide-y sm:divide-y-0 sm:divide-x divide-line">

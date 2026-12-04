@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { ChalkpadBridgePayload } from "./types";
 import { ChalkpadError } from "./chalkpad-errors";
+import { extractAttendanceUpdatedThrough, extractSubjectToDate } from "./attendance-date";
 
 // ============================================================================
 // CHALKPAD MOBILE API SERVICE
@@ -255,7 +256,7 @@ export class ChalkpadMobileService {
    */
   static async fetchAttendanceAuthenticated(
     session: AuthenticatedSession
-  ): Promise<{ payloads: ChalkpadBridgePayload[]; dataAsOf: string }> {
+  ): Promise<{ payloads: ChalkpadBridgePayload[]; dataAsOf: string; attendanceUpdatedThrough: string | null }> {
     const html = await this.getAttendanceHtmlAuthenticated(session);
     const result = this.parseAttendanceHtml(html);
 
@@ -371,7 +372,8 @@ export class ChalkpadMobileService {
     return "";
   }
 
-  private static parseAttendanceHtml(html: string): { payloads: ChalkpadBridgePayload[], dataAsOf: string } {
+  private static parseAttendanceHtml(html: string): { payloads: ChalkpadBridgePayload[], dataAsOf: string, attendanceUpdatedThrough: string | null } {
+    let attendanceUpdatedThrough = extractAttendanceUpdatedThrough(html);
     const boxParts = html.split(/<div\s+class\s*=\s*['"]tt-box-new['"][^>]*>/i);
     if (boxParts.length < 2) {
       throw new ChalkpadError("parse", "Attendance HTML was received but no subject boxes were found.");
@@ -412,6 +414,11 @@ export class ChalkpadMobileService {
       const dl = this.getNumber(dlText);
       const ml = this.getNumber(mlText);
       const percentage = this.getPercentage(percentageText);
+      const lastTeachingDay = extractSubjectToDate(boxText);
+
+      if (lastTeachingDay && (!attendanceUpdatedThrough || lastTeachingDay > attendanceUpdatedThrough)) {
+        attendanceUpdatedThrough = lastTeachingDay;
+      }
 
       payloads.push({
         subjectName,
@@ -422,6 +429,7 @@ export class ChalkpadMobileService {
         ml,
         percentage,
         dataAsOf,
+        lastTeachingDay,
         source: "Chalkpad",
       });
     }
@@ -430,7 +438,7 @@ export class ChalkpadMobileService {
       throw new ChalkpadError("parse", "Attendance HTML was returned but no subjects could be parsed.");
     }
 
-    return { payloads, dataAsOf };
+    return { payloads, dataAsOf, attendanceUpdatedThrough };
   }
 }
 

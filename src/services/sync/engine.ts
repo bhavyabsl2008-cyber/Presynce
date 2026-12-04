@@ -14,7 +14,8 @@ export class SyncEngine {
       delivered: number,
       lastUpdated: string,
       source: "OCR" | "Manual" | "System" | "Chalkpad",
-      dataAsOf?: string
+      dataAsOf?: string,
+      lastTeachingDay?: string | null
     ) => void,
     addSubject?: (subject: Subject) => void
   ): SyncResult {
@@ -43,6 +44,12 @@ export class SyncEngine {
           existing.payload.attended += payload.attended;
           existing.payload.dl += payload.dl;
           existing.payload.ml += payload.ml;
+          if (
+            payload.lastTeachingDay &&
+            (!existing.payload.lastTeachingDay || payload.lastTeachingDay > existing.payload.lastTeachingDay)
+          ) {
+            existing.payload.lastTeachingDay = payload.lastTeachingDay;
+          }
           // Recompute percentage
           if (existing.payload.delivered > 0) {
             existing.payload.percentage = Number((((existing.payload.attended + existing.payload.dl + existing.payload.ml) / existing.payload.delivered) * 100).toFixed(2));
@@ -77,7 +84,8 @@ export class SyncEngine {
             payload.delivered,
             new Date().toISOString(),
             "Chalkpad",
-            payload.dataAsOf
+            payload.dataAsOf,
+            payload.lastTeachingDay
           );
           
           updatedCount++;
@@ -108,7 +116,8 @@ export class SyncEngine {
           payload.delivered,
           now,               // lastUpdated = local write time
           "Chalkpad",
-          payload.dataAsOf   // dataAsOf = source freshness
+          payload.dataAsOf,  // dataAsOf = source freshness
+          payload.lastTeachingDay
         );
         updatedCount++;
         items.push({
@@ -135,11 +144,28 @@ export class SyncEngine {
         }
       }
 
+      const hasNewTeachingDay =
+        Boolean(payload.lastTeachingDay) &&
+        payload.lastTeachingDay !== existing.lastTeachingDay;
+
       if (
         existing.attended  === payload.attended &&
         existing.dl        === payload.dl       &&
         existing.delivered === payload.delivered
       ) {
+        if (hasNewTeachingDay) {
+          mergeSubjectAttendance(
+            matchedSubject.id,
+            payload.attended,
+            payload.dl,
+            payload.ml,
+            payload.delivered,
+            now,
+            "Chalkpad",
+            payload.dataAsOf,
+            payload.lastTeachingDay
+          );
+        }
         items.push({
           status: "UNCHANGED",
           payload,
@@ -156,7 +182,8 @@ export class SyncEngine {
         payload.delivered,
         now,               // lastUpdated = local write time
         "Chalkpad",
-        payload.dataAsOf   // dataAsOf = source freshness
+        payload.dataAsOf,  // dataAsOf = source freshness
+        payload.lastTeachingDay
       );
       updatedCount++;
       items.push({

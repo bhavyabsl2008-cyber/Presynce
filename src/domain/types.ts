@@ -30,5 +30,11 @@ export interface SemesterSubject {
   exceptionsApplied?: number;
   /** DL count from the Chalkpad baseline (baseAttendance.dl), kept separate for display */
   baseAttendanceDl?: number;
+  /** Last teaching day (To date) from Chalkpad Common Page 2 for this subject */
+  lastTeachingDay?: string | null;
+  /** User-editable planned last teaching day (ISO YYYY-MM-DD) */
+  plannedLastTeachingDay?: string | null;
+  /** True when the subject is completed (e.g. OOP) and should not forecast future classes */
+  isCompleted?: boolean;
 }
 

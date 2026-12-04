@@ -1,7 +1,9 @@
-﻿import { create } from 'zustand';
+import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { Student, Subject, TimetableSlot, AttendanceRecord, LeaveRequest, AttendanceEvent } from '@/domain/models';
 import { SyncMeta } from '@/services/sync/types';
+import { resolveNextAttendanceUpdatedThrough } from '@/services/sync/attendance-date';
+import { getDefaultPlannedLastTeachingDay, resolveSubjectCompleted } from '@/domain/planned-teaching-day';
 
 interface PresynceState {
   sessionToken: string | null;
@@ -22,7 +24,8 @@ interface PresynceState {
   addSubject: (subject: Subject) => void;
   updateSubject: (subject: Subject) => void;
   removeSubject: (id: string) => void;
-  mergeSubjectAttendance: (id: string, attended: number, dl: number, ml: number, delivered: number, lastUpdated: string, source: "OCR" | "Manual" | "System" | "Chalkpad", dataAsOf?: string) => void;
+  setPlannedLastTeachingDay: (id: string, date: string | null) => void;
+  mergeSubjectAttendance: (id: string, attended: number, dl: number, ml: number, delivered: number, lastUpdated: string, source: "OCR" | "Manual" | "System" | "Chalkpad", dataAsOf?: string, lastTeachingDay?: string | null) => void;
   
   addSlot: (slot: TimetableSlot) => void;
   updateSlot: (slot: TimetableSlot) => void;
@@ -59,6 +62,7 @@ export const useStore = create<PresynceState>()(
         lastSyncedAt: null,
         source: null,
         dataAsOf: null,
+        attendanceUpdatedThrough: null,
         status: "idle",
         error: null,
         updatedSubjectIds: []
@@ -72,7 +76,24 @@ export const useStore = create<PresynceState>()(
         student: state.student ? { ...state.student, globalTarget: target } : null 
       })),
       
-      addSubject: (subject) => set((state) => ({ subjects: [...state.subjects, subject] })),
+      addSubject: (subject) => set((state) => ({
+        subjects: [
+          ...state.subjects,
+          {
+            ...subject,
+            plannedLastTeachingDay:
+              subject.plannedLastTeachingDay !== undefined
+                ? subject.plannedLastTeachingDay
+                : getDefaultPlannedLastTeachingDay(subject),
+            isCompleted: resolveSubjectCompleted(subject),
+          },
+        ],
+      })),
+      setPlannedLastTeachingDay: (id, date) => set((state) => ({
+        subjects: state.subjects.map((s) =>
+          s.id === id ? { ...s, plannedLastTeachingDay: date } : s
+        ),
+      })),
       updateSubject: (subject) => set((state) => ({
         subjects: state.subjects.map(s => s.id === subject.id ? subject : s)
       })),
@@ -81,7 +102,7 @@ export const useStore = create<PresynceState>()(
         slots: state.slots.filter(s => s.subjectId !== id), // cascade
         records: state.records.filter(r => r.subjectId !== id)
       })),
-      mergeSubjectAttendance: (id, attended, dl, ml, delivered, lastUpdated, source, dataAsOf) => set((state) => ({
+      mergeSubjectAttendance: (id, attended, dl, ml, delivered, lastUpdated, source, dataAsOf, lastTeachingDay) => set((state) => ({
         subjects: state.subjects.map(s => {
           if (s.id !== id) return s;
           
@@ -93,6 +114,7 @@ export const useStore = create<PresynceState>()(
               ml,
               delivered,
               dataAsOf,
+              lastTeachingDay: resolveNextAttendanceUpdatedThrough(s.baseAttendance?.lastTeachingDay, lastTeachingDay),
               lastUpdated,
               source
             }
@@ -151,7 +173,7 @@ export const useStore = create<PresynceState>()(
       
       setSyncMeta: (meta) => set((state) => ({ syncMeta: { ...state.syncMeta, ...meta } })),
       
-      clearAll: () => set({ sessionToken: null, student: null, subjects: [], slots: [], records: [], leaves: [], syncMeta: { lastSyncedAt: null, source: null, dataAsOf: null, status: "idle", error: null, updatedSubjectIds: [] } })
+      clearAll: () => set({ sessionToken: null, student: null, subjects: [], slots: [], records: [], leaves: [], syncMeta: { lastSyncedAt: null, source: null, dataAsOf: null, attendanceUpdatedThrough: null, status: "idle", error: null, updatedSubjectIds: [] } })
     }),
     {
       name: 'presynce-storage', // name of the item in the storage (must be unique)

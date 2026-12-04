@@ -10,25 +10,30 @@ const semStart = parseDate(SEMESTER.start);
 const semEnd = parseDate(SEMESTER.end);
 const holidayRanges = HOLIDAYS.map(h => ({ start: parseDate(h.start), end: parseDate(h.end) }));
 
-export function calculateRemainingClasses(subject: Subject, slots: TimetableSlot[]): { remaining: number; exceptionsApplied: number } | null {
+export function calculateRemainingClasses(
+  subject: Subject,
+  slots: TimetableSlot[],
+  overrideEndDate?: string | null,
+  referenceDate?: Date
+): { remaining: number; exceptionsApplied: number } | null {
   if (!slots || slots.length === 0) {
     return null;
   }
 
-  const today = new Date();
+  const today = referenceDate ? new Date(referenceDate) : new Date();
   today.setHours(0, 0, 0, 0);
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
 
   let start = tomorrow > semStart ? tomorrow : semStart;
-  let end = semEnd;
+  let end = overrideEndDate ? parseDate(overrideEndDate) : semEnd;
 
   if (SUBJECT_COURSE_START[subject.code]) {
     const courseStart = parseDate(SUBJECT_COURSE_START[subject.code]);
     if (start < courseStart) start = courseStart;
   }
 
-  if (SUBJECT_COURSE_END[subject.code]) {
+  if (!overrideEndDate && SUBJECT_COURSE_END[subject.code]) {
     const courseEnd = parseDate(SUBJECT_COURSE_END[subject.code]);
     if (end > courseEnd) end = courseEnd;
   }

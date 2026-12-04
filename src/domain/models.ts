@@ -18,12 +18,17 @@ export interface Subject {
   instructor: string;
   credits: number;
   type?: "Theory" | "Lab";
+  /** User-configurable planned final teaching date (ISO YYYY-MM-DD), independent of Chalkpad sync */
+  plannedLastTeachingDay?: string | null;
+  /** Explicit completion status (e.g. true for completed courses like OOP); independent of plannedLastTeachingDay */
+  isCompleted?: boolean;
   baseAttendance?: {
     attended: number;
     dl: number;
     ml?: number;
     delivered: number;
     dataAsOf?: string;
+    lastTeachingDay?: string | null;
     lastUpdated: string;
     source: "OCR" | "Manual" | "System" | "Chalkpad";
   };

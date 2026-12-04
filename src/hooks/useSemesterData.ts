@@ -3,6 +3,7 @@ import { SemesterSubject } from "@/domain/types";
 import { useStore } from "@/store";
 import { deriveSnapshot } from "@/domain/attendance";
 import { calculateRemainingClasses } from "@/lib/timetable/calendar";
+import { resolvePlannedLastTeachingDay, resolveSubjectCompleted } from "@/domain/planned-teaching-day";
 
 export function useSemesterData() {
   const { subjects, records, student, slots } = useStore();
@@ -22,7 +23,13 @@ export function useSemesterData() {
       const snapshot = deriveSnapshot(sub, records, student.globalTarget);
       
       const subSlots = slots.filter(s => s.subjectId === sub.id);
-      const projection = calculateRemainingClasses(sub, subSlots);
+      const plannedLastTeachingDay = resolvePlannedLastTeachingDay(sub);
+      const isCompleted = resolveSubjectCompleted(sub);
+      const projection = isCompleted
+        ? { remaining: 0, exceptionsApplied: 0 }
+        : plannedLastTeachingDay
+          ? calculateRemainingClasses(sub, subSlots, plannedLastTeachingDay)
+          : null;
 
       return {
         id: sub.id,
@@ -35,6 +42,9 @@ export function useSemesterData() {
         remainingClasses: projection ? projection.remaining : null,
         exceptionsApplied: projection ? projection.exceptionsApplied : 0,
         baseAttendanceDl: sub.baseAttendance?.dl ?? 0,
+        lastTeachingDay: sub.baseAttendance?.lastTeachingDay ?? null,
+        plannedLastTeachingDay,
+        isCompleted,
       };
     });
 

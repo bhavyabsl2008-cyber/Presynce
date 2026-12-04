@@ -13,6 +13,7 @@ import { useEffect, useRef } from "react";
 import { useStore } from "@/store";
 import { SyncEngine } from "@/services/sync/engine";
 import { ChalkpadBridgePayload } from "@/services/sync/types";
+import { resolveNextAttendanceUpdatedThrough } from "@/services/sync/attendance-date";
 
 // Brief throttle (10 seconds) to prevent rapid visibility toggle spam
 const IDLE_THRESHOLD_MS = 10 * 1000;
@@ -65,6 +66,10 @@ export function useStartupSync() {
 
       const payloads: ChalkpadBridgePayload[] = data.payloads;
       const dataAsOf: string = data.dataAsOf || new Date().toISOString();
+      const attendanceUpdatedThrough = resolveNextAttendanceUpdatedThrough(
+        useStore.getState().syncMeta.attendanceUpdatedThrough,
+        typeof data.attendanceUpdatedThrough === "string" ? data.attendanceUpdatedThrough : null
+      );
 
       const result = SyncEngine.ingest(
         payloads,
@@ -78,6 +83,7 @@ export function useStartupSync() {
         source: "Chalkpad",
         status: "synced",
         dataAsOf,
+        attendanceUpdatedThrough,
         updatedSubjectIds: result.items
           .filter((i) => i.status === "UPDATED")
           .map((i) => i.matchedSubjectId!),

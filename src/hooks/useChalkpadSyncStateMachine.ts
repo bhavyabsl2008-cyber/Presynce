@@ -2,10 +2,11 @@
 import { useStore } from "@/store";
 import { SyncEngine } from "@/services/sync/engine";
 import { ChalkpadBridgePayload } from "@/services/sync/types";
+import { resolveNextAttendanceUpdatedThrough } from "@/services/sync/attendance-date";
 
 export type SyncPhase = "idle" | "authenticating" | "otp" | "verifying" | "syncing" | "success" | "error";
 
-export function useChalkpadSyncStateMachine(onSuccess?: (data: { payloads: ChalkpadBridgePayload[], dataAsOf: string }) => void) {
+export function useChalkpadSyncStateMachine(onSuccess?: (data: { payloads: ChalkpadBridgePayload[], dataAsOf: string, attendanceUpdatedThrough?: string | null }) => void) {
   const [phase, setPhase] = useState<SyncPhase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [pendingToken, setPendingToken] = useState<string | null>(null);
@@ -20,13 +21,17 @@ export function useChalkpadSyncStateMachine(onSuccess?: (data: { payloads: Chalk
     setRequiresReauth(false);
   }, []);
 
-  const ingestData = (data: { payloads: ChalkpadBridgePayload[], dataAsOf: string }) => {
+  const ingestData = (data: { payloads: ChalkpadBridgePayload[], dataAsOf: string, attendanceUpdatedThrough?: string | null }) => {
     const result = SyncEngine.ingest(data.payloads, subjects, mergeSubjectAttendance, addSubject);
     setSyncMeta({
       lastSyncedAt: new Date().toISOString(),
       source: "Chalkpad",
       status: "synced",
       dataAsOf: data.dataAsOf || new Date().toISOString(),
+      attendanceUpdatedThrough: resolveNextAttendanceUpdatedThrough(
+        useStore.getState().syncMeta.attendanceUpdatedThrough,
+        data.attendanceUpdatedThrough
+      ),
       updatedSubjectIds: result.items.filter((i) => i.status === "UPDATED").map((i) => i.matchedSubjectId!),
       error: null,
     });

@@ -119,6 +119,162 @@ export function simulateAttendanceProjection(
   };
 }
 
+export type RecoveryStatus =
+  | "completed"
+  | "met"
+  | "scheduled"
+  | "additional"
+  | "impossible"
+  | "unavailable";
+
+export interface RecoveryForecast {
+  isCompleted: boolean;
+  status: RecoveryStatus;
+  currentAttended: number;
+  currentHeld: number;
+  currentPercentage: number;
+  scheduledRemaining: number | null;
+  projectedPercentage: number | null;
+  targetThreshold: number;
+  isTargetAlreadyMet: boolean;
+  isAchievableWithinSchedule: boolean | null;
+  /** Minimum remaining scheduled classes that must be attended (others may be missed). Null if unreachable/unknown. */
+  minScheduledToAttend: number | null;
+  additionalClassesBeyondSchedule: number | null;
+  totalClassesToRecover: number;
+}
+
+function ceilDivPositive(num: number, den: number): number {
+  return num <= 0 ? 0 : Math.ceil(num / den);
+}
+
+/**
+ * Schedule-aware recovery forecast (integer arithmetic; T = whole-percentage target).
+ *  - All-attend projection:        (E + R) / (D + R)
+ *  - Min scheduled to attend (a):  smallest a in [0, R] with 100(E + a) >= T(D + R)
+ *  - Extra beyond schedule (x):    smallest x >= 0 with 100(E + R + x) >= T(D + R + x)
+ *  - Impossible when T >= 100 and the target is not already met.
+ * E is effective attended (includes DL), D is delivered; missed classes still add to D.
+ */
+export function computeRecoveryForecast(
+  snapshot: AttendanceSnapshot | null,
+  remainingClasses: number | null | undefined,
+  isCompleted = false
+): RecoveryForecast | null {
+  if (!snapshot) return null;
+
+  const E = snapshot.effectiveAttended;
+  const D = snapshot.held;
+  const T = snapshot.threshold;
+  const current = computeAttendanceReading(snapshot, 0);
+  const metNow = 100 * E >= T * D;
+
+  const base = {
+    currentAttended: E,
+    currentHeld: D,
+    currentPercentage: current.percentage,
+    targetThreshold: T,
+    isTargetAlreadyMet: metNow,
+  };
+
+  // Extra classes needed if the student attends all R scheduled and then x more.
+  const extraAfter = (R: number): number | null => {
+    if (100 * (E + R) >= T * (D + R)) return 0;
+    if (T >= 100) return null;
+    return ceilDivPositive(T * (D + R) - 100 * (E + R), 100 - T);
+  };
+
+  if (isCompleted) {
+    const x = extraAfter(0);
+    return {
+      ...base,
+      isCompleted: true,
+      status: "completed",
+      scheduledRemaining: 0,
+      projectedPercentage: current.percentage,
+      isAchievableWithinSchedule: metNow,
+      minScheduledToAttend: metNow ? 0 : null,
+      additionalClassesBeyondSchedule: x,
+      totalClassesToRecover: x ?? 0,
+    };
+  }
+
+  if (remainingClasses === null || remainingClasses === undefined) {
+    return {
+      ...base,
+      isCompleted: false,
+      status: "unavailable",
+      scheduledRemaining: null,
+      projectedPercentage: null,
+      isAchievableWithinSchedule: null,
+      minScheduledToAttend: null,
+      additionalClassesBeyondSchedule: null,
+      totalClassesToRecover: extraAfter(0) ?? 0,
+    };
+  }
+
+  const R = Math.max(0, Math.floor(remainingClasses));
+  const projected = D + R === 0 ? 0 : parseFloat((((E + R) / (D + R)) * 100).toFixed(2));
+  const reachableInSchedule = 100 * (E + R) >= T * (D + R);
+  const minAttend = reachableInSchedule
+    ? Math.max(0, Math.ceil((T * (D + R) - 100 * E) / 100))
+    : null;
+  const extra = extraAfter(R);
+
+  let status: RecoveryStatus;
+  if (metNow && minAttend === 0) status = "met";
+  else if (reachableInSchedule) status = "scheduled";
+  else if (extra === null) status = "impossible";
+  else status = "additional";
+
+  return {
+    ...base,
+    isCompleted: false,
+    status,
+    scheduledRemaining: R,
+    projectedPercentage: projected,
+    isAchievableWithinSchedule: reachableInSchedule,
+    minScheduledToAttend: minAttend,
+    additionalClassesBeyondSchedule: extra,
+    totalClassesToRecover: (extra ?? 0) + R,
+  };
+}
+
+export interface ScenarioResult {
+  attended: number;
+  held: number;
+  percentage: number;
+  meetsTarget: boolean;
+  /** Further attended classes needed beyond this scenario (all assumed to be extra deliveries), null if impossible */
+  furtherNeeded: number | null;
+}
+
+/**
+ * Hypothetical: attend `attendCount` of the R remaining scheduled classes (rest missed,
+ * but still delivered). Local-only; never mutates data.
+ */
+export function computeScheduleScenario(
+  snapshot: AttendanceSnapshot | null,
+  remainingClasses: number,
+  attendCount: number
+): ScenarioResult | null {
+  if (!snapshot) return null;
+  const R = Math.max(0, Math.floor(remainingClasses));
+  const a = Math.min(R, Math.max(0, Math.floor(attendCount)));
+  const E = snapshot.effectiveAttended + a;
+  const D = snapshot.held + R;
+  const T = snapshot.threshold;
+  const meets = 100 * E >= T * D;
+  let further: number | null = 0;
+  if (!meets) further = T >= 100 ? null : ceilDivPositive(T * D - 100 * E, 100 - T);
+  return {
+    attended: E,
+    held: D,
+    percentage: D === 0 ? 0 : parseFloat(((E / D) * 100).toFixed(2)),
+    meetsTarget: meets,
+    furtherNeeded: further,
+  };
+}
 /**
  * Derives the snapshot for a single subject by analyzing the global attendance records
  * against the expected timetable slots for that subject.
