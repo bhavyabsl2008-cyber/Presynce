@@ -5,12 +5,14 @@ import { motion, LayoutGroup } from "motion/react";
 import { PageShell } from "@/components/layout/v2/page-shell";
 import { useSemesterData } from "@/hooks/useSemesterData";
 import { useStore } from "@/store";
-import { computeAttendanceReading, AttendanceReading } from "@/domain/attendance";
-import { SemanticStatus } from "@/components/ui/v2/semantic-status";
-import { CompactThreshold } from "@/components/ui/v2/compact-threshold";
-import { SemesterSubject } from "@/domain/types";
+import { computeAttendanceReading } from "@/domain/attendance";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { SubjectCard } from "./subject-card";
+import {
+  computeSemesterOverview,
+  filterSemesterSubjects,
+  type SemesterFilter,
+} from "./semester-overview";
 import { formatAttendanceUpdatedThrough } from "@/services/sync/attendance-date";
 import Link from "next/link";
 
@@ -22,7 +24,7 @@ export function SemesterEnv() {
   const syncMeta = useStore((state) => state.syncMeta);
   const shouldReduce = useReducedMotion();
   
-  const [filter, setFilter] = useState<"all" | "safe" | "warn" | "danger">("all");
+  const [filter, setFilter] = useState<SemesterFilter>("all");
   const [sortBy, setSortBy] = useState<"name" | "attendance" | "risk">("risk");
 
   // Entrance stagger variants
@@ -35,29 +37,11 @@ export function SemesterEnv() {
     }),
   };
 
-  const overview = useMemo(() => {
-    let safe = 0;
-    let warn = 0;
-    let danger = 0;
-    
-    subjects.forEach((s) => {
-      const r = computeAttendanceReading(s.snapshot, s.remainingClasses || 0);
-      if (r.status === "safe") safe++;
-      else if (r.status === "warn") warn++;
-      else danger++;
-    });
-
-    return { safe, warn, danger, total: subjects.length };
-  }, [subjects]);
+  const overview = useMemo(() => computeSemesterOverview(subjects), [subjects]);
 
   const processedSubjects = useMemo(() => {
-    let result = [...subjects];
-    
-    // Filter
-    if (filter !== "all") {
-      result = result.filter(s => computeAttendanceReading(s.snapshot, s.remainingClasses || 0).status === filter);
-    }
-    
+    const result = filterSemesterSubjects(subjects, filter);
+
     // Sort
     result.sort((a, b) => {
       const readingA = computeAttendanceReading(a.snapshot, a.remainingClasses || 0);
@@ -122,7 +106,7 @@ export function SemesterEnv() {
           initial="hidden"
           animate="visible"
           custom={0}
-          className="px-8 lg:px-12 pt-10 pb-8 border-b border-line
+          className="px-4 sm:px-8 lg:px-12 pt-8 sm:pt-10 pb-8 border-b border-line
             flex flex-col md:flex-row md:items-end justify-between gap-6"
         >
           <div>
@@ -148,7 +132,7 @@ export function SemesterEnv() {
                 {formatAttendanceUpdatedThrough(syncMeta.attendanceUpdatedThrough)}
               </p>
             )}
-            <div className="mt-6 flex items-center gap-4">
+            <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
               <Link href="/semester/dataset" className="inline-flex items-center gap-2 text-micro font-bold tracking-[0.14em] uppercase text-blue hover:text-blue-hover transition-colors">
                 <span>Manage Dataset</span>
                 <span aria-hidden>-</span>
@@ -182,19 +166,25 @@ export function SemesterEnv() {
             </div>
           </div>
 
-          <div className="flex gap-8">
+          <div className="flex flex-wrap md:flex-nowrap shrink-0 gap-6 sm:gap-8">
              <div className="flex flex-col">
                <span className="text-micro font-bold tracking-[0.18em] uppercase text-ink-tertiary mb-1">SAFE</span>
-               <span className="text-[1.75rem] font-bold tabular-nums text-safe leading-none" style={{ fontFamily: "var(--font-data)" }}>{overview.safe}</span>
+               <span data-testid="overview-safe" className="text-[1.75rem] font-bold tabular-nums text-safe leading-none" style={{ fontFamily: "var(--font-data)" }}>{overview.safe}</span>
              </div>
              <div className="flex flex-col">
                <span className="text-micro font-bold tracking-[0.18em] uppercase text-ink-tertiary mb-1">WARNING</span>
-               <span className="text-[1.75rem] font-bold tabular-nums text-caution leading-none" style={{ fontFamily: "var(--font-data)" }}>{overview.warn}</span>
+               <span data-testid="overview-warn" className="text-[1.75rem] font-bold tabular-nums text-caution leading-none" style={{ fontFamily: "var(--font-data)" }}>{overview.warn}</span>
              </div>
              <div className="flex flex-col">
                <span className="text-micro font-bold tracking-[0.18em] uppercase text-ink-tertiary mb-1">DANGER</span>
-               <span className="text-[1.75rem] font-bold tabular-nums text-danger leading-none" style={{ fontFamily: "var(--font-data)" }}>{overview.danger}</span>
+               <span data-testid="overview-danger" className="text-[1.75rem] font-bold tabular-nums text-danger leading-none" style={{ fontFamily: "var(--font-data)" }}>{overview.danger}</span>
              </div>
+             {overview.completed > 0 && (
+               <div className="flex flex-col">
+                 <span className="text-micro font-bold tracking-[0.18em] uppercase text-ink-tertiary mb-1">COMPLETED</span>
+                 <span data-testid="overview-completed" className="text-[1.75rem] font-bold tabular-nums text-ink-secondary leading-none" style={{ fontFamily: "var(--font-data)" }}>{overview.completed}</span>
+               </div>
+             )}
           </div>
         </motion.section>
 
@@ -206,17 +196,24 @@ export function SemesterEnv() {
           initial="hidden"
           animate="visible"
           custom={1}
-          className="px-8 lg:px-12 py-8"
+          className="px-4 sm:px-8 lg:px-12 py-6 sm:py-8"
         >
           <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-6 md:mb-8 gap-6 md:gap-4">
              <div className="flex items-center gap-6 w-full md:w-auto">
                 <div className="flex flex-col gap-2 w-full md:w-auto">
                   <span className="text-micro font-bold tracking-[0.18em] uppercase text-ink-tertiary">FILTER</span>
                   <div className="flex flex-row overflow-x-auto no-scrollbar gap-4 md:gap-4 md:flex-wrap">
-                     {(["all", "safe", "warn", "danger"] as const).map(f => (
+                     {(
+                       overview.completed > 0
+                         ? (["all", "safe", "warn", "danger", "completed"] as const)
+                         : (["all", "safe", "warn", "danger"] as const)
+                     ).map(f => (
                        <button 
                          key={f}
+                         type="button"
                          onClick={() => setFilter(f)}
+                         aria-pressed={filter === f}
+                         data-testid={`filter-${f}`}
                          className={`text-micro font-bold tracking-[0.14em] uppercase transition-colors ${filter === f ? 'text-ink-v2' : 'text-ink-tertiary hover:text-ink-secondary'}`}
                        >
                          {f}
