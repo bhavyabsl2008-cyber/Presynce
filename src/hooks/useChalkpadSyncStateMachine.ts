@@ -6,7 +6,17 @@ import { resolveNextAttendanceUpdatedThrough } from "@/services/sync/attendance-
 
 export type SyncPhase = "idle" | "authenticating" | "otp" | "verifying" | "syncing" | "success" | "error";
 
-export function useChalkpadSyncStateMachine(onSuccess?: (data: { payloads: ChalkpadBridgePayload[], dataAsOf: string, attendanceUpdatedThrough?: string | null }) => void) {
+export interface ChalkpadSyncResponse {
+  payloads: ChalkpadBridgePayload[];
+  dataAsOf: string;
+  attendanceUpdatedThrough?: string | null;
+  sessionToken?: string;
+}
+
+export function useChalkpadSyncStateMachine(
+  onSuccess?: (data: ChalkpadSyncResponse) => void,
+  { deferOtpSession = false }: { deferOtpSession?: boolean } = {}
+) {
   const [phase, setPhase] = useState<SyncPhase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [pendingToken, setPendingToken] = useState<string | null>(null);
@@ -75,10 +85,9 @@ export function useChalkpadSyncStateMachine(onSuccess?: (data: { payloads: Chalk
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Verification failed");
 
-      if (data.sessionToken) {
-        setSessionToken(data.sessionToken);
-      }
       if (data.payloads) {
+        // Onboarding commits only the token verified by this attempt when setup is finished.
+        if (!deferOtpSession && data.sessionToken) setSessionToken(data.sessionToken);
         if (onSuccess) onSuccess(data); else ingestData(data);
       } else {
         throw new Error("No attendance payloads returned.");

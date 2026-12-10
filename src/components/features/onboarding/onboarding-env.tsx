@@ -59,8 +59,11 @@ export function OnboardingEnv() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleFinish = (records: import('./steps/5-chalkpad-sync').ChalkpadSyncRecord[]) => {
-    const { clearAll, mergeSubjectAttendance } = useStore.getState();
+  const handleFinish = (
+    records: import("./steps/5-chalkpad-sync").ChalkpadSyncRecord[],
+    verifiedSession: string | null,
+  ) => {
+    const { clearAll, mergeSubjectAttendance, setSessionToken } = useStore.getState();
     clearAll(); // Clears any existing data to prevent duplicates if onboarding is re-run
 
     // 1. Save Identity
@@ -99,6 +102,8 @@ export function OnboardingEnv() {
       );
     });
 
+    // Preserve only the session verified in this setup, never a previous account session.
+    if (verifiedSession) setSessionToken(verifiedSession);
     router.push("/semester/dataset");
   };
 

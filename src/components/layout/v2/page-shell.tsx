@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { PrimaryNav } from "./primary-nav";
-import { InstallPrompt } from "@/components/features/pwa/install-prompt";
 import { useStore } from "@/store";
 import { AnimatePresence, motion } from "motion/react";
 import { TRANSITION_PAGE } from "@/lib/motion";
 import { useStartupSync } from "@/hooks/useStartupSync";
+import { useStoreHydrated } from "@/hooks/useStoreHydrated";
 
 /**
  * PageShell
@@ -25,18 +25,17 @@ export function PageShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const student = useStore((state) => state.student);
-  const [isHydrated, setIsHydrated] = useState(false);
+  const isHydrated = useStoreHydrated();
   
   // Automatic Chalkpad sync on startup and window focus resume
   useStartupSync();
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIsHydrated(true);
-    if (!student || !student.isOnboarded) {
+    if (!isHydrated || pathname === "/onboarding") return;
+    if (!student?.isOnboarded) {
       router.replace("/onboarding");
     }
-  }, [student, router]);
+  }, [isHydrated, pathname, student, router]);
 
   if (!isHydrated) {
     return (

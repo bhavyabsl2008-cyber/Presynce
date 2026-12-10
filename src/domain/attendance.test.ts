@@ -6,32 +6,32 @@ import { SyncEngine } from "@/services/sync/engine";
 
 describe("computeAttendanceReading (V1 Logic Integration)", () => {
   it("calculates percentage correctly (0 if nothing held)", () => {
-    expect(computeAttendanceReading({ effectiveAttended: 0, held: 0, threshold: 75 }).percentage).toBe(0);
-    expect(computeAttendanceReading({ effectiveAttended: 5, held: 10, threshold: 75 }).percentage).toBe(50);
-    expect(computeAttendanceReading({ effectiveAttended: 3, held: 9, threshold: 75 }).percentage).toBe(33.33);
+    expect(computeAttendanceReading({ ordinaryAttended: 0, dl: 0, ml: 0, effectiveAttended: 0, held: 0, threshold: 75 }).percentage).toBe(0);
+    expect(computeAttendanceReading({ ordinaryAttended: 5, dl: 0, ml: 0, effectiveAttended: 5, held: 10, threshold: 75 }).percentage).toBe(50);
+    expect(computeAttendanceReading({ ordinaryAttended: 3, dl: 0, ml: 0, effectiveAttended: 3, held: 9, threshold: 75 }).percentage).toBe(33.33);
   });
 
   it("throws error for invalid snapshots", () => {
-    expect(() => computeAttendanceReading({ effectiveAttended: -1, held: 10, threshold: 75 })).toThrow();
-    expect(() => computeAttendanceReading({ effectiveAttended: 11, held: 10, threshold: 75 })).toThrow();
+    expect(() => computeAttendanceReading({ ordinaryAttended: -1, dl: 0, ml: 0, effectiveAttended: -1, held: 10, threshold: 75 })).toThrow();
+    expect(() => computeAttendanceReading({ ordinaryAttended: 11, dl: 0, ml: 0, effectiveAttended: 11, held: 10, threshold: 75 })).toThrow();
   });
 
   describe("canStillMiss", () => {
     it("returns 0 skips if completely below threshold", () => {
       // 5/10 = 50% < 75%
-      const reading = computeAttendanceReading({ effectiveAttended: 5, held: 10, threshold: 75 });
+      const reading = computeAttendanceReading({ ordinaryAttended: 5, dl: 0, ml: 0, effectiveAttended: 5, held: 10, threshold: 75 });
       expect(reading.canStillMiss).toBe(reading.canStillMiss);
     });
 
     it("returns 0 skips if exactly at threshold (warning zone)", () => {
       // 75/100 = 75%
-      const reading = computeAttendanceReading({ effectiveAttended: 75, held: 100, threshold: 75 });
+      const reading = computeAttendanceReading({ ordinaryAttended: 75, dl: 0, ml: 0, effectiveAttended: 75, held: 100, threshold: 75 });
       expect(reading.canStillMiss).toBe(reading.canStillMiss);
     });
 
     it("returns 0 skips if just barely above threshold (warning zone < threshold + 5)", () => {
       // 79/100 = 79% (threshold + 4 is still in warning zone)
-      const reading = computeAttendanceReading({ effectiveAttended: 79, held: 100, threshold: 75 });
+      const reading = computeAttendanceReading({ ordinaryAttended: 79, dl: 0, ml: 0, effectiveAttended: 79, held: 100, threshold: 75 });
       expect(reading.canStillMiss).toBe(reading.canStillMiss);
     });
 
@@ -39,54 +39,54 @@ describe("computeAttendanceReading (V1 Logic Integration)", () => {
       // 80/100 = 80%. Target is 75%.
       // Formula: Math.floor(attended / 0.75 - held)
       // = Math.floor(80 / 0.75 - 100) = Math.floor(106.66 - 100) = 6
-      const reading = computeAttendanceReading({ effectiveAttended: 80, held: 100, threshold: 75 }, 10);
+      const reading = computeAttendanceReading({ ordinaryAttended: 80, dl: 0, ml: 0, effectiveAttended: 80, held: 100, threshold: 75 }, 10);
       expect(reading.canStillMiss).toBe(reading.canStillMiss);
     });
 
     it("calculates correct skips for very high attendance", () => {
       // 10/10 = 100%. Target is 75%.
       // Math.floor(10 / 0.75 - 10) = Math.floor(13.33 - 10) = 3
-      const reading = computeAttendanceReading({ effectiveAttended: 10, held: 10, threshold: 75 });
+      const reading = computeAttendanceReading({ ordinaryAttended: 10, dl: 0, ml: 0, effectiveAttended: 10, held: 10, threshold: 75 });
       expect(reading.canStillMiss).toBe(reading.canStillMiss);
     });
   });
 
   describe("classesToRecover (classesNeeded)", () => {
     it("returns 0 if at or above threshold", () => {
-      expect(computeAttendanceReading({ effectiveAttended: 75, held: 100, threshold: 75 }).classesToRecover).toBe(0);
-      expect(computeAttendanceReading({ effectiveAttended: 80, held: 100, threshold: 75 }, 10).classesToRecover).toBe(0);
+      expect(computeAttendanceReading({ ordinaryAttended: 75, dl: 0, ml: 0, effectiveAttended: 75, held: 100, threshold: 75 }).classesToRecover).toBe(0);
+      expect(computeAttendanceReading({ ordinaryAttended: 80, dl: 0, ml: 0, effectiveAttended: 80, held: 100, threshold: 75 }, 10).classesToRecover).toBe(0);
     });
 
     it("calculates classes needed when below threshold", () => {
       // 50/100 = 50%. Target is 75%.
       // Formula: Math.ceil((0.75 * held - attended) / (1 - 0.75))
       // = Math.ceil((75 - 50) / 0.25) = Math.ceil(25 / 0.25) = 100
-      const reading = computeAttendanceReading({ effectiveAttended: 50, held: 100, threshold: 75 });
+      const reading = computeAttendanceReading({ ordinaryAttended: 50, dl: 0, ml: 0, effectiveAttended: 50, held: 100, threshold: 75 });
       expect(reading.classesToRecover).toBe(100);
     });
 
     it("calculates classes needed for 1 class deficit", () => {
       // 74/100 = 74%. Target is 75%.
       // Math.ceil((75 - 74) / 0.25) = Math.ceil(1 / 0.25) = 4
-      const reading = computeAttendanceReading({ effectiveAttended: 74, held: 100, threshold: 75 });
+      const reading = computeAttendanceReading({ ordinaryAttended: 74, dl: 0, ml: 0, effectiveAttended: 74, held: 100, threshold: 75 });
       expect(reading.classesToRecover).toBe(4);
     });
   });
 
   describe("AttendanceStatus", () => {
     it("assigns 'safe' for >= threshold + 5", () => {
-      expect(computeAttendanceReading({ effectiveAttended: 80, held: 100, threshold: 75 }, 10).status).toBe("safe"); // 80%
-      expect(computeAttendanceReading({ effectiveAttended: 90, held: 100, threshold: 75 }, 10).status).toBe("safe"); // 90% (verysafe in V1)
+      expect(computeAttendanceReading({ ordinaryAttended: 80, dl: 0, ml: 0, effectiveAttended: 80, held: 100, threshold: 75 }, 10).status).toBe("safe"); // 80%
+      expect(computeAttendanceReading({ ordinaryAttended: 90, dl: 0, ml: 0, effectiveAttended: 90, held: 100, threshold: 75 }, 10).status).toBe("safe"); // 90% (verysafe in V1)
     });
 
     it("assigns 'warn' for >= threshold but < threshold + 5", () => {
-      expect(computeAttendanceReading({ effectiveAttended: 75, held: 100, threshold: 75 }).status).toBe("warn"); // 75%
-      expect(computeAttendanceReading({ effectiveAttended: 79, held: 100, threshold: 75 }).status).toBe("warn"); // 79%
+      expect(computeAttendanceReading({ ordinaryAttended: 75, dl: 0, ml: 0, effectiveAttended: 75, held: 100, threshold: 75 }).status).toBe("warn"); // 75%
+      expect(computeAttendanceReading({ ordinaryAttended: 79, dl: 0, ml: 0, effectiveAttended: 79, held: 100, threshold: 75 }).status).toBe("warn"); // 79%
     });
 
     it("assigns 'danger' for < threshold", () => {
-      expect(computeAttendanceReading({ effectiveAttended: 74, held: 100, threshold: 75 }).status).toBe("danger"); // 74% (danger in V1)
-      expect(computeAttendanceReading({ effectiveAttended: 50, held: 100, threshold: 75 }).status).toBe("danger"); // 50% (debar in V1)
+      expect(computeAttendanceReading({ ordinaryAttended: 74, dl: 0, ml: 0, effectiveAttended: 74, held: 100, threshold: 75 }).status).toBe("danger"); // 74% (danger in V1)
+      expect(computeAttendanceReading({ ordinaryAttended: 50, dl: 0, ml: 0, effectiveAttended: 50, held: 100, threshold: 75 }).status).toBe("danger"); // 50% (debar in V1)
     });
   });
 });

@@ -1,14 +1,14 @@
 ﻿import { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Subject } from "@/domain/models";
-import { ChalkpadBridgePayload } from "@/services/sync/types";
+import type { ChalkpadBridgePayload } from "@/services/sync/types";
 import { matchSubject } from "@/services/sync/chalkpad-adapter";
-import { useChalkpadSyncStateMachine } from "@/hooks/useChalkpadSyncStateMachine";
+import { useChalkpadSyncStateMachine, type ChalkpadSyncResponse } from "@/hooks/useChalkpadSyncStateMachine";
 import { PasswordInput } from "@/components/ui/v2/password-input";
 
 interface Props {
   subjects: Subject[];
-  onComplete: (records: ChalkpadSyncRecord[]) => void;
+  onComplete: (records: ChalkpadSyncRecord[], verifiedSession: string | null) => void;
 }
 
 export interface ChalkpadSyncRecord {
@@ -29,8 +29,10 @@ export function StepChalkpadSync({ subjects, onComplete }: Props) {
   const [standaloneCount, setStandaloneCount] = useState(0);
   const [dataAsOf, setDataAsOf] = useState<string>("");
   const [showReview, setShowReview] = useState(false);
+  const [verifiedSession, setVerifiedSession] = useState<string | null>(null);
 
-  const processPayloads = useCallback((data: { payloads: ChalkpadBridgePayload[], dataAsOf?: string }) => {
+  const processPayloads = useCallback((data: ChalkpadSyncResponse) => {
+    setVerifiedSession(typeof data.sessionToken === "string" && data.sessionToken ? data.sessionToken : null);
     setDataAsOf(data.dataAsOf || new Date().toISOString());
     const mapped: ChalkpadSyncRecord[] = [];
     let standalone = 0;
@@ -79,7 +81,7 @@ export function StepChalkpadSync({ subjects, onComplete }: Props) {
     submitOtp,
     reset,
     setPhase
-  } = useChalkpadSyncStateMachine(processPayloads);
+  } = useChalkpadSyncStateMachine(processPayloads, { deferOtpSession: true });
 
   const handleSync = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,7 +112,7 @@ export function StepChalkpadSync({ subjects, onComplete }: Props) {
       dl: r.dl,
       ml: r.ml
     }));
-    onComplete(records);
+    onComplete(records, verifiedSession);
   };
 
   if (showReview || phase === "success") {

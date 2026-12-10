@@ -3,20 +3,21 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/store";
+import { useStoreHydrated } from "@/hooks/useStoreHydrated";
 
 export default function Home() {
   const router = useRouter();
   const student = useStore((state) => state.student);
+  const isHydrated = useStoreHydrated();
 
   useEffect(() => {
-    // If not hydrated yet, Zustand persist will handle it shortly
-    // But we check if student exists
+    if (!isHydrated) return;
     if (!student || !student.isOnboarded) {
       router.replace("/onboarding");
     } else {
       router.replace("/today");
     }
-  }, [student, router]);
+  }, [isHydrated, student, router]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-paper">
