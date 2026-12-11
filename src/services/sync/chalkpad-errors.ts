@@ -22,6 +22,21 @@ export class ChalkpadError extends Error {
   }
 }
 
+const loginFailures = {
+  rateLimit: { status: 429, error: "Chalkpad received too many sign-in attempts. Please wait before retrying." },
+  unavailable: { status: 502, error: "Chalkpad could not process the sign-in request. Please try again later." },
+  unexpected: { status: 502, error: "Chalkpad did not confirm sign-in. Presynce could not start OTP verification." },
+} as const;
+
+export class ChalkpadLoginError extends Error {
+  readonly reason: keyof typeof loginFailures;
+
+  constructor(reason: keyof typeof loginFailures) {
+    super(loginFailures[reason].error);
+    this.reason = reason;
+  }
+}
+
 export interface SyncErrorResponse {
   status: number;
   body: { requiresReauth: true } | { error: string; code?: ChalkpadErrorKind };
@@ -39,6 +54,10 @@ export const SESSION_REAUTH_RESPONSE: SyncErrorResponse = {
  * content are ever echoed.
  */
 export function mapSyncError(error: unknown, isSessionBased: boolean): SyncErrorResponse {
+  if (error instanceof ChalkpadLoginError) {
+    const { status, error: message } = loginFailures[error.reason];
+    return { status, body: { error: message } };
+  }
   if (error instanceof ChalkpadError && isSessionBased) {
     switch (error.kind) {
       case "auth":
@@ -68,16 +87,6 @@ export function mapSyncError(error: unknown, isSessionBased: boolean): SyncError
 
   if (error instanceof Error) {
     const m = error.message;
-    if (
-      m.includes("login failed") ||
-      m.includes("login request failed") ||
-      m.includes("credential check failed") ||
-      m.includes("HTTP 401") ||
-      m.includes("status: 401") ||
-      m.includes("invalid JSON on login")
-    ) {
-      return { status: 500, body: { error: "Invalid credentials or Chalkpad login failed." } };
-    }
     if (m.includes("OTP verification failed")) {
       return { status: 500, body: { error: "Invalid or expired OTP." } };
     }

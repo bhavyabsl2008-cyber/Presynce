@@ -114,12 +114,25 @@ describe("session sync failure classification", () => {
     expect(text).not.toContain("SECRET_COOKIE");
   });
 
-  it("non-session (login/OTP) error messages are unchanged", () => {
+  it("preserves the OTP rejection message", () => {
     expect(mapSyncError(new Error("OTP verification failed (status: 0)."), false).body).toEqual({
       error: "Invalid or expired OTP.",
     });
-    expect(mapSyncError(new Error("Chalkpad credential check failed (status: 0)."), false).body).toEqual({
-      error: "Invalid credentials or Chalkpad login failed.",
+  });
+  it.each([
+    [429, 429],
+    [503, 502],
+  ])("maps a login HTTP %i to %i", async (status, expected) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status })));
+    const err = await ChalkpadMobileService.initiateLogin("student", "example").catch(e => e);
+    expect(mapSyncError(err, false).status).toBe(expected);
+  });
+
+  it("reports an unrecognized login response without blaming the password", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ status: "unknown" })));
+    const err = await ChalkpadMobileService.initiateLogin("student", "example").catch(e => e);
+    expect(mapSyncError(err, false).body).toEqual({
+      error: "Chalkpad did not confirm sign-in. Presynce could not start OTP verification.",
     });
   });
 });
