@@ -97,6 +97,7 @@ export class ChalkpadMobileService {
     });
 
     if (!loginRes.ok) {
+      console.warn("[Chalkpad login] HTTP rejection", loginRes.status);
       throw new ChalkpadLoginError(loginRes.status === 429 ? "rateLimit" : "unavailable");
     }
 
@@ -123,15 +124,19 @@ export class ChalkpadMobileService {
     try {
       loginJson = await loginRes.json();
     } catch {
+      console.warn("[Chalkpad login] Unreadable JSON");
       throw new ChalkpadLoginError("unexpected");
     }
 
     if (String(loginJson?.status) !== "4") {
+      const status = String(loginJson?.status ?? "");
+      console.warn("[Chalkpad login] Unexpected application status", /^\d{1,3}$/.test(status) ? status : "unknown");
       throw new ChalkpadLoginError("unexpected");
     }
 
     const userData = loginJson.data?.[0];
     if (!userData || !userData.userId) {
+      console.warn("[Chalkpad login] Missing user data after OTP challenge");
       throw new ChalkpadLoginError("unexpected");
     }
 
