@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { ChalkpadBridgePayload } from "./types";
-import { ChalkpadError } from "./chalkpad-errors";
+import { ChalkpadLoginError, ChalkpadError } from "./chalkpad-errors";
 import { extractAttendanceUpdatedThrough, extractSubjectToDate } from "./attendance-date";
 
 // ============================================================================
@@ -97,7 +97,8 @@ export class ChalkpadMobileService {
     });
 
     if (!loginRes.ok) {
-      throw new Error(`Chalkpad login request failed with HTTP ${loginRes.status}.`);
+      console.warn("[Chalkpad login] HTTP rejection", loginRes.status);
+      throw new ChalkpadLoginError(loginRes.status === 429 ? "rateLimit" : "unavailable");
     }
 
     // -- Capture login cookies (ci_session, PHPSESSID) -------------------------
@@ -123,18 +124,20 @@ export class ChalkpadMobileService {
     try {
       loginJson = await loginRes.json();
     } catch {
-      throw new Error("Chalkpad returned invalid JSON on login.");
+      console.warn("[Chalkpad login] Unreadable JSON");
+      throw new ChalkpadLoginError("unexpected");
     }
 
-    if (String(loginJson.status) !== "4") {
-      throw new Error(
-        `Chalkpad credential check failed (status: ${loginJson.status}). Check username and password.`
-      );
+    if (String(loginJson?.status) !== "4") {
+      const status = String(loginJson?.status ?? "");
+      console.warn("[Chalkpad login] Unexpected application status", /^\d{1,3}$/.test(status) ? status : "unknown");
+      throw new ChalkpadLoginError("unexpected");
     }
 
     const userData = loginJson.data?.[0];
     if (!userData || !userData.userId) {
-      throw new Error("Chalkpad login returned status 4 but no user data.");
+      console.warn("[Chalkpad login] Missing user data after OTP challenge");
+      throw new ChalkpadLoginError("unexpected");
     }
 
     const pendingState: OtpPendingState = {
