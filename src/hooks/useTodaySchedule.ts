@@ -4,6 +4,7 @@ import { useStore } from "@/store";
 import { deriveSnapshot } from "@/domain/attendance";
 import { calculateRemainingClasses } from "@/lib/timetable/calendar";
 import { TodaySubject, ClassState } from "@/domain/types";
+import { finalWeekSlots } from "@/lib/timetable/final-week";
 import { DayOfWeek } from "@/domain/models";
 
 export function useTodaySchedule() {
@@ -16,7 +17,7 @@ export function useTodaySchedule() {
     const dayStr = format(todayDate, "EEEE") as DayOfWeek;
     const dateStr = format(todayDate, "yyyy-MM-dd");
 
-    const todaySlots = slots
+    const todaySlots = finalWeekSlots(dateStr, subjects, student.activeBatchId) ?? slots
       .filter((s) => s.day === dayStr)
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
 
@@ -25,7 +26,7 @@ export function useTodaySchedule() {
     return todaySlots.map((slot) => {
       const subject = subjects.find((s) => s.id === slot.subjectId);
       const snapshot = subject ? deriveSnapshot(subject, records, student.globalTarget) : null;
-      const projection = subject ? calculateRemainingClasses(subject, slots.filter(s => s.subjectId === subject.id)) : null;
+      const projection = subject ? calculateRemainingClasses(subject, slots.filter(s => s.subjectId === subject.id), student.activeBatchId === "G6" ? "2026-12-18" : undefined, todayDate, student.activeBatchId) : null;
 
       const record = records.find((r) => r.slotId === slot.id && r.date === dateStr);
       let state: ClassState = "upcoming";
@@ -63,7 +64,7 @@ export function useTodaySchedule() {
   }, [subjects, slots, records, student]);
 
   const resolveClass = (slotId: string, action: "present" | "absent" | "cancelled" | "dl") => {
-    const slot = slots.find((s) => s.id === slotId);
+    const slot = todaySubjects.find((s) => s.id === slotId);
     if (!slot) return;
 
     const dateStr = format(new Date(), "yyyy-MM-dd");

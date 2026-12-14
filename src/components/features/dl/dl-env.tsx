@@ -18,7 +18,7 @@ interface PreviewDay {
 
 export function DlEnv() {
   const router = useRouter();
-  const { slots, subjects, logAttendance, records } = useStore();
+  const { student, slots, subjects, logAttendance, records } = useStore();
   
   const todayStr = format(new Date(), "yyyy-MM-dd");
   const [startDate, setStartDate] = useState(todayStr);
@@ -47,7 +47,7 @@ export function DlEnv() {
 
     while (isBefore(current, end) || isEqual(current, end)) {
       const dateStr = format(current, "yyyy-MM-dd");
-      let daySlots = getScheduledSlotsForDate(dateStr, slots, subjects);
+      let daySlots = getScheduledSlotsForDate(dateStr, slots, subjects, student?.activeBatchId);
       if (coverage === "time") {
         daySlots = daySlots.filter(s => s.startTime >= startTime && s.endTime <= endTime);
       }

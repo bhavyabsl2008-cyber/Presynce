@@ -1,6 +1,8 @@
 import { SEMESTER, HOLIDAYS, KNOWN_EXCEPTIONS, SUBJECT_COURSE_START, SUBJECT_COURSE_END } from './data';
 import { TimetableSlot, Subject, DayOfWeek, CalendarException } from '@/domain/models';
 
+import { finalWeekSlots } from "./final-week";
+
 function parseDate(dateStr: string): Date {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -14,11 +16,10 @@ export function calculateRemainingClasses(
   subject: Subject,
   slots: TimetableSlot[],
   overrideEndDate?: string | null,
-  referenceDate?: Date
+  referenceDate?: Date,
+  batch?: string | null
 ): { remaining: number; exceptionsApplied: number } | null {
-  if (!slots || slots.length === 0) {
-    return null;
-  }
+
 
   const today = referenceDate ? new Date(referenceDate) : new Date();
   today.setHours(0, 0, 0, 0);
@@ -38,6 +39,7 @@ export function calculateRemainingClasses(
     if (end > courseEnd) end = courseEnd;
   }
 
+  if (!slots.length && !(batch === "G6" && start >= parseDate("2026-12-14") && end <= parseDate("2026-12-18"))) return null;
   if (start > end) return { remaining: 0, exceptionsApplied: 0 };
 
   let remaining = 0;
@@ -56,6 +58,14 @@ export function calculateRemainingClasses(
     const mm = String(current.getMonth() + 1).padStart(2, '0');
     const dd = String(current.getDate()).padStart(2, '0');
     const dateStr = `${yyyy}-${mm}-${dd}`;
+
+    const replacement = finalWeekSlots(dateStr, [subject], batch);
+    if (replacement !== undefined) {
+      remaining += replacement.length;
+      appliedExceptionIds.add(dateStr);
+      current.setDate(current.getDate() + 1);
+      continue;
+    }
 
     const dayOfWeekIndex = current.getDay();
     const naturalDayStr = jsDaysToString[dayOfWeekIndex];
@@ -123,7 +133,9 @@ export function calculateRemainingClasses(
   return { remaining, exceptionsApplied: appliedExceptionIds.size };
 }
 
-export function getScheduledSlotsForDate(dateStr: string, slots: TimetableSlot[], subjects: Subject[]): TimetableSlot[] {
+export function getScheduledSlotsForDate(dateStr: string, slots: TimetableSlot[], subjects: Subject[], batch?: string | null): TimetableSlot[] {
+  const replacement = finalWeekSlots(dateStr, subjects, batch);
+  if (replacement !== undefined) return replacement;
   const current = parseDate(dateStr);
   
   if (current < semStart || current > semEnd) return [];

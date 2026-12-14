@@ -5,6 +5,8 @@ import { deriveSnapshot } from "@/domain/attendance";
 import { calculateRemainingClasses } from "@/lib/timetable/calendar";
 import { resolvePlannedLastTeachingDay, resolveSubjectCompleted } from "@/domain/planned-teaching-day";
 
+import { completedFinalWeekCN } from "@/lib/timetable/final-week";
+
 export function useSemesterData() {
   const { subjects, records, student, slots } = useStore();
   const [semesterSubjects, setSemesterSubjects] = useState<SemesterSubject[]>([]);
@@ -24,11 +26,11 @@ export function useSemesterData() {
       
       const subSlots = slots.filter(s => s.subjectId === sub.id);
       const plannedLastTeachingDay = resolvePlannedLastTeachingDay(sub);
-      const isCompleted = resolveSubjectCompleted(sub);
+      const isCompleted = completedFinalWeekCN(sub, student.activeBatchId) || resolveSubjectCompleted(sub);
       const projection = isCompleted
         ? { remaining: 0, exceptionsApplied: 0 }
         : plannedLastTeachingDay
-          ? calculateRemainingClasses(sub, subSlots, plannedLastTeachingDay)
+          ? calculateRemainingClasses(sub, subSlots, plannedLastTeachingDay, undefined, student.activeBatchId)
           : null;
 
       return {

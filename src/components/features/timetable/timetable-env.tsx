@@ -3,17 +3,22 @@
 import { useState, useMemo } from "react";
 import { PageShell } from "@/components/layout/v2/page-shell";
 import { useStore } from "@/store";
+import { finalWeekDates, finalWeekSlots } from "@/lib/timetable/final-week";
+import { format } from "date-fns";
 import { DAYS, TIMETABLES, SLOTS } from "@/lib/timetable/data";
 import { TimetableSlot, Subject, DayOfWeek } from "@/domain/models";
 import { motion, AnimatePresence } from "motion/react";
 
 export function TimetableEnv() {
-  const { slots: userSlots, subjects: userSubjects, addSlot, updateSlot, removeSlot, addSubject } = useStore();
+  const { student, slots: userSlots, subjects: userSubjects, addSlot, updateSlot, removeSlot, addSubject } = useStore();
   const [isEditing, setIsEditing] = useState(false);
   const [viewMode, setViewMode] = useState<"personal" | "batch">("personal");
   const [selectedBatch, setSelectedBatch] = useState<string>("G1");
 
   
+  const today = format(new Date(), "yyyy-MM-dd");
+  const finalWeek = (viewMode === "personal" ? student?.activeBatchId : selectedBatch) === "G6" && finalWeekDates.includes(today);
+
   // State for the slot editor modal
   const [activeDay, setActiveDay] = useState<DayOfWeek | null>(null);
   const [editingSlot, setEditingSlot] = useState<TimetableSlot | null>(null);
@@ -32,7 +37,7 @@ export function TimetableEnv() {
 
   const { slots, subjects } = useMemo(() => {
     if (viewMode === "personal") {
-      return { slots: userSlots, subjects: userSubjects };
+      return { slots: finalWeek ? finalWeekDates.flatMap(d => finalWeekSlots(d, userSubjects, "G6") ?? []) : userSlots, subjects: userSubjects };
     }
     
     // Parse Batch Timetable
@@ -87,8 +92,8 @@ export function TimetableEnv() {
       });
     });
 
-    return { slots: batchSlots, subjects: batchSubjects };
-  }, [viewMode, selectedBatch, userSlots, userSubjects]);
+    return { slots: finalWeek ? finalWeekDates.flatMap(d => finalWeekSlots(d, batchSubjects, "G6") ?? []) : batchSlots, subjects: batchSubjects };
+  }, [viewMode, selectedBatch, userSlots, userSubjects, finalWeek]);
 
   const openAddModal = (day: DayOfWeek, startTime = "09:00", endTime = "10:00") => {
     setActiveDay(day);
@@ -232,7 +237,7 @@ export function TimetableEnv() {
             </div>
           </div>
           
-          {viewMode === "personal" && (
+          {viewMode === "personal" && !finalWeek && (
             <button
               onClick={() => setIsEditing(!isEditing)}
               className={`px-6 py-2.5 font-bold tracking-[0.1em] uppercase text-micro transition-colors ${
@@ -244,6 +249,7 @@ export function TimetableEnv() {
           )}
         </header>
 
+        {finalWeek && <p className="mb-4">G6 · 14–18 December 2026 · Final teaching week</p>}
         <div className="flex-1 overflow-auto border border-line bg-paper">
           <table className="w-full text-left border-collapse block md:table table-fixed">
             <thead className="hidden md:table-header-group">
@@ -255,7 +261,7 @@ export function TimetableEnv() {
             <tbody>
               {DAYS.map(day => {
                 const daySlots = slots.filter(s => s.day === day).sort((a,b) => a.startTime.localeCompare(b.startTime));
-                const activeEditing = isEditing && viewMode === "personal";
+                const activeEditing = isEditing && viewMode === "personal" && !finalWeek;
                 
                 return (
                   <tr key={day} className="border-b border-line hover:bg-surface/30 flex flex-col md:table-row">
@@ -263,7 +269,7 @@ export function TimetableEnv() {
                     <td className="p-4">
                       {daySlots.length === 0 ? (
                         <div className="flex items-center h-full min-h-[82px]">
-                          <span className="text-meta text-ink-tertiary italic">No classes scheduled</span>
+                          <span className="text-meta text-ink-tertiary italic">{finalWeek && day === "Friday" ? "Exam day · No regular classes" : "No classes scheduled"}</span>
                           {activeEditing && (
                             <button 
                               onClick={() => openAddModal(day, "09:00", "10:00")} 

@@ -67,7 +67,7 @@ export function MlEnv() {
     
     while (isBefore(current, end) || isEqual(current, end)) {
       const dateStr = format(current, "yyyy-MM-dd");
-      const daySlots = getScheduledSlotsForDate(dateStr, slots, subjects);
+      const daySlots = getScheduledSlotsForDate(dateStr, slots, subjects, student?.activeBatchId);
       
       daySlots.forEach(slot => {
         logAttendance({
@@ -114,7 +114,7 @@ export function MlEnv() {
 
     while (isBefore(current, end) || isEqual(current, end)) {
       const dateStr = format(current, "yyyy-MM-dd");
-      const daySlots = getScheduledSlotsForDate(dateStr, slots, subjects);
+      const daySlots = getScheduledSlotsForDate(dateStr, slots, subjects, student?.activeBatchId);
       
       if (daySlots.length > 0) {
         newPreview.push({
