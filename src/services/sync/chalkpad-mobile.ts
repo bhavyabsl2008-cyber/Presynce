@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { ChalkpadBridgePayload } from "./types";
 import { ChalkpadLoginError, ChalkpadError } from "./chalkpad-errors";
+import { logLoginFailure } from "./chalkpad-login-diagnostics";
 import { extractAttendanceUpdatedThrough, extractSubjectToDate } from "./attendance-date";
 
 // ============================================================================
@@ -97,7 +98,8 @@ export class ChalkpadMobileService {
     });
 
     if (!loginRes.ok) {
-      console.warn("[Chalkpad login] HTTP rejection", loginRes.status);
+      logLoginFailure("http-rejection", loginRes, LOGIN_URL);
+      await loginRes.body?.cancel?.().catch(() => {});
       throw new ChalkpadLoginError(loginRes.status === 429 ? "rateLimit" : "unavailable");
     }
 
@@ -124,19 +126,18 @@ export class ChalkpadMobileService {
     try {
       loginJson = await loginRes.json();
     } catch {
-      console.warn("[Chalkpad login] Unreadable JSON");
+      logLoginFailure("unreadable-json", loginRes, LOGIN_URL);
       throw new ChalkpadLoginError("unexpected");
     }
 
     if (String(loginJson?.status) !== "4") {
-      const status = String(loginJson?.status ?? "");
-      console.warn("[Chalkpad login] Unexpected application status", /^\d{1,3}$/.test(status) ? status : "unknown");
+      logLoginFailure("unexpected-app-status", loginRes, LOGIN_URL, loginJson?.status);
       throw new ChalkpadLoginError("unexpected");
     }
 
     const userData = loginJson.data?.[0];
     if (!userData || !userData.userId) {
-      console.warn("[Chalkpad login] Missing user data after OTP challenge");
+      logLoginFailure("missing-user-data", loginRes, LOGIN_URL);
       throw new ChalkpadLoginError("unexpected");
     }
 
